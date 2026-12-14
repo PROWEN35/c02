@@ -36,6 +36,14 @@ const ENGINES = {
 const settings = { engine: 'duckduckgo', showRecent: true, suggestions: true, ...load('c02-settings', {}) };
 if (!ENGINES[settings.engine]) settings.engine = 'duckduckgo';
 const saveSettings = () => store('c02-settings', settings);
+
+// Privacy modes live in the engine; the shell remembers your choice and sends it on start.
+const PRIVACY_DEFAULTS = { fingerprint: true, cookies: false, cache: false };
+const privacy = { ...PRIVACY_DEFAULTS, ...load('c02-privacy', {}) };
+for (const key of Object.keys(privacy)) if (!(key in PRIVACY_DEFAULTS) || typeof privacy[key] !== 'boolean') delete privacy[key];
+const sendPrivacy = () =>
+  fetch('/c02/privacy', { method: 'POST', body: JSON.stringify(privacy), cache: 'no-store' }).catch(() => {});
+const privacyReady = sendPrivacy();
 const searchUrl = (q) => ENGINES[settings.engine].url.replace('%s', encodeURIComponent(q));
 
 function toUrl(input) {
@@ -706,6 +714,23 @@ function renderSettings() {
   );
   $('showRecent').checked = settings.showRecent;
   $('showSuggest').checked = settings.suggestions;
+  $('privFingerprint').checked = privacy.fingerprint;
+  $('privCookies').checked = privacy.cookies;
+  $('privCache').checked = privacy.cache;
+}
+for (const [id, key, on, off] of [
+  ['privFingerprint', 'fingerprint', 'Fingerprint blocking on', 'Fingerprint blocking off'],
+  ['privCookies', 'cookies', 'Cookies allowed', 'Cookies blocked and cleared'],
+  ['privCache', 'cache', 'Site caching on', 'Site caching off'],
+]) {
+  $(id).addEventListener('change', async (e) => {
+    privacy[key] = e.target.checked;
+    store('c02-privacy', privacy);
+    await sendPrivacy();
+    // Pages carry the settings they loaded with, so reload open tabs.
+    for (const tab of tabs) if (tab.frame && tab.url) tab.frame.src = C02.encode(tab.url);
+    toast(e.target.checked ? on : off);
+  });
 }
 $('showRecent').addEventListener('change', (e) => {
   settings.showRecent = e.target.checked;
@@ -845,16 +870,19 @@ const session = (() => {
     return null;
   }
 })();
-if (session && Array.isArray(session.tabs) && session.tabs.length) {
-  session.tabs.forEach((url) => createTab(url, { activate: false, lazy: true }));
-  activate(tabs[session.active] || tabs[0]);
-} else {
-  createTab();
-}
-// Open a site straight away with /?url=youtube.com
-const startUrl = new URLSearchParams(location.search).get('url');
-if (startUrl) {
-  history.replaceState(null, '', '/');
-  createTab(startUrl);
-}
+// Tabs open once the engine has your privacy settings.
+privacyReady.then(() => {
+  if (session && Array.isArray(session.tabs) && session.tabs.length) {
+    session.tabs.forEach((url) => createTab(url, { activate: false, lazy: true }));
+    activate(tabs[session.active] || tabs[0]);
+  } else {
+    createTab();
+  }
+  // Open a site straight away with /?url=youtube.com
+  const startUrl = new URLSearchParams(location.search).get('url');
+  if (startUrl) {
+    history.replaceState(null, '', '/');
+    createTab(startUrl);
+  }
+});
 refreshShield();

@@ -14,6 +14,10 @@ C02 runs on your computer. You open it in your normal browser, and sites load th
   past.
 - **Shield ad blocking** with uBlock Origin's filter lists, EasyList and EasyPrivacy: network
   blocking, element hiding, and uBO's scriptlets (what removes YouTube ads). Turn it off per site.
+- **Private by default.** Fingerprint blocking on, cookies off, caching off. Sites see a
+  generic browser: common GPU, no installed fonts, standard screen and hardware, and per-site
+  noise on canvas, WebGL and audio. Change each one in Settings → Privacy. Turn cookies on to
+  stay signed in to sites.
 - **Tabs** with favicons, titles, loading spinners and session restore.
 - **Address bar** with live search suggestions and history. Pick DuckDuckGo, Google, Bing or Brave.
 - **9 animated backgrounds** (Aurora, Nebula, Synthwave, Hyperspace, Silk, Lava, Waves,
@@ -87,6 +91,7 @@ bridge and Shield. Build your own proxy on it, and run its tests there.
 - Some sites block proxies outright (for example CNN) and show C02's "can't load" page.
 - DRM video (Netflix and similar) and sign-in flows with strict bot checks may not work.
 - Cloud gaming video streams use WebRTC and connect directly, not through C02.
+- Fingerprint blocking doesn't hide your time zone or IP address.
 
 ## Terms
 
