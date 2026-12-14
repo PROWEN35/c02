@@ -30,9 +30,16 @@ C02 runs on your computer. You open it in your normal browser, and sites load th
   2 minutes go to sleep and reload when you come back, at most 4 stay awake, and C02 itself
   has no effects or animations. Tabs playing sound, on a call, or with text you typed stay
   awake. Even without it, the animated background stops while a site is open.
-- **Extensions.** A small store (dark mode for any site, hide YouTube Shorts, stop autoplay,
-  calmer motion, video speed keys and more), or bring your own: paste a userscript, open a
+- **Extensions.** A searchable store of 18: reader view, reading progress, back to top, allow
+  copy and right-click, dark mode for any site, night light, larger text, an easy-read font,
+  hidden cookie banners, video speed keys, a volume booster, start muted, picture-in-picture,
+  stop autoplay, calmer motion, YouTube data saver (480p), and hiding YouTube Shorts or
+  distractions. Or bring your own: paste a userscript, open a
   `.user.js`/`.css` file, or load one from a link. Chrome extensions (`.crx`) can't run in C02.
+- **Your shortcuts.** Add your own sites to the home page with **+ Add**, remove any with the
+  × that shows on hover, or **Reset** to the built-in ones.
+- **Clear site data** (Settings → Privacy) erases what sites saved: cookies, storage and
+  databases. C02's own settings, history and extensions stay.
 - **Tabs** with favicons, titles, loading spinners and session restore.
 - **Address bar** with live search suggestions and history. Pick DuckDuckGo, Google, Bing or Brave.
 - **9 animated backgrounds** (Aurora, Nebula, Synthwave, Hyperspace, Silk, Lava, Waves,

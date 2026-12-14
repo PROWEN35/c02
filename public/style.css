@@ -660,6 +660,9 @@ html.minimal .hero:focus-within { border-color: rgba(255, 255, 255, 0.3); box-sh
 .ext-panel { width: min(440px, calc(100vw - 24px)); }
 .ext-panel .segmented { margin-bottom: 10px; }
 .ext-list { display: grid; gap: 8px; }
+.ext-search { width: 100%; margin-bottom: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: rgba(0, 0, 0, 0.3); color: var(--fg); outline: none; }
+.ext-search:focus { border-color: color-mix(in oklab, var(--accent) 70%, transparent); }
+.ext-search[hidden] { display: none; }
 .ext-list[hidden], .ext-own[hidden] { display: none; }
 .ext-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--faint); }
 .ext-head { display: flex; align-items: center; gap: 8px; }
@@ -699,3 +702,36 @@ html.optimized *::before,
 html.optimized *::after { animation: none !important; transition: none !important; }
 html.optimized .panel, html.optimized .permbar { box-shadow: none; }
 .tab.asleep .fav, .tab.asleep .title { opacity: 0.5; }
+
+/* ---------- Home shortcuts ---------- */
+.chip { position: relative; display: inline-flex; }
+.chips.settled button { animation: none; }
+.chip > button[data-url] img, .chip > button[data-url] .letter { width: 16px; height: 16px; border-radius: 4px; }
+.chip-x {
+  position: absolute;
+  top: -6px;
+  right: -6px;
+  width: 18px;
+  height: 18px;
+  padding: 0 !important;
+  justify-content: center;
+  border-radius: 50% !important;
+  font-size: 12px !important;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+}
+.chip:hover .chip-x, .chip:focus-within .chip-x { opacity: 1; pointer-events: auto; }
+.chips .chip-add { border-style: dashed; color: var(--muted); }
+.chips .chip-add[hidden] { display: none; }
+.chip-form { display: inline-flex; gap: 6px; }
+.chip-form input {
+  height: 34px;
+  width: 200px;
+  padding: 0 12px;
+  border: 1px solid color-mix(in oklab, var(--accent) 60%, transparent);
+  border-radius: 999px;
+  background: rgba(10, 10, 16, 0.75);
+  color: var(--fg);
+  outline: none;
+}

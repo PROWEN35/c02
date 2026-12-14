@@ -612,9 +612,95 @@ $('fullscreen').addEventListener('click', () => {
   if (document.fullscreenElement) document.exitFullscreen();
   else target.requestFullscreen?.().catch(() => {});
 });
+// ---------------------------------------------------------------- home shortcuts
+
+// The built-in shortcuts come from the page; yours replace them once you change anything.
+const BUILT_IN = [...$('quick').querySelectorAll('button[data-url]')].map((b) => ({
+  url: b.dataset.url,
+  name: b.textContent.trim(),
+  icon: b.querySelector('svg') ? b.querySelector('svg').outerHTML : '',
+}));
+const MAX_SHORTCUTS = 16;
+let shortcuts = (() => {
+  const saved = load('c02-shortcuts', null);
+  if (!Array.isArray(saved)) return BUILT_IN.map(({ url, name }) => ({ url, name }));
+  return saved.filter((s) => s && typeof s.url === 'string' && /^https?:\/\//.test(s.url) && typeof s.name === 'string').slice(0, MAX_SHORTCUTS);
+})();
+const saveShortcuts = () => store('c02-shortcuts', shortcuts);
+
+function renderShortcuts() {
+  const nav = $('quick');
+  const chips = shortcuts.map((s) => {
+    const chip = document.createElement('span');
+    chip.className = 'chip';
+    const open = document.createElement('button');
+    open.type = 'button';
+    open.dataset.url = s.url;
+    open.title = pretty(s.url);
+    const builtIn = BUILT_IN.find((b) => b.url === s.url);
+    if (builtIn && builtIn.icon) open.insertAdjacentHTML('afterbegin', builtIn.icon);
+    else open.append(iconNode('img', { src: faviconFor(s.url), host: hostOf(s.url) }));
+    open.append(s.name);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'chip-x';
+    remove.setAttribute('aria-label', `Remove ${s.name}`);
+    remove.title = 'Remove';
+    remove.textContent = '×';
+    remove.addEventListener('click', () => {
+      shortcuts = shortcuts.filter((x) => x !== s);
+      saveShortcuts();
+      renderShortcuts();
+    });
+    chip.append(open, remove);
+    return chip;
+  });
+  const add = document.createElement('button');
+  add.type = 'button';
+  add.className = 'chip-add';
+  add.textContent = '+ Add';
+  add.title = 'Add a site to the home page';
+  add.hidden = shortcuts.length >= MAX_SHORTCUTS;
+  add.addEventListener('click', () => {
+    const form = document.createElement('form');
+    form.className = 'chip-form';
+    form.innerHTML = '<input placeholder="Site, e.g. github.com" aria-label="Site to add" spellcheck="false"><button type="submit">Add</button>';
+    const input = form.querySelector('input');
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const url = toUrl(input.value);
+      if (!input.value.trim() || url === searchUrl(input.value.trim())) return toast('Enter a site address, like github.com');
+      const host = hostOf(url);
+      shortcuts = [...shortcuts.filter((x) => x.url !== url), { url, name: host.charAt(0).toUpperCase() + host.slice(1) }].slice(0, MAX_SHORTCUTS);
+      saveShortcuts();
+      renderShortcuts();
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') renderShortcuts();
+    });
+    input.addEventListener('blur', () => setTimeout(() => form.isConnected && !form.contains(document.activeElement) && renderShortcuts(), 150));
+    add.replaceWith(form);
+    input.focus();
+  });
+  const reset = document.createElement('button');
+  reset.type = 'button';
+  reset.className = 'chip-add';
+  reset.textContent = 'Reset';
+  reset.title = 'Bring back the built-in shortcuts';
+  reset.hidden = !load('c02-shortcuts', null);
+  reset.addEventListener('click', () => {
+    localStorage.removeItem('c02-shortcuts');
+    shortcuts = BUILT_IN.map(({ url, name }) => ({ url, name }));
+    renderShortcuts();
+  });
+  nav.replaceChildren(...chips, add, reset);
+}
+renderShortcuts();
+// The chips rise in once, on load; later changes show at once.
+setTimeout(() => $('quick').classList.add('settled'), 1500);
 $('quick').addEventListener('click', (e) => {
-  const url = e.target.closest('button')?.dataset.url;
-  if (url) go(url);
+  const button = e.target.closest('button[data-url]');
+  if (button) go(button.dataset.url);
 });
 
 // ---------------------------------------------------------------- recent sites
@@ -846,6 +932,46 @@ $('showRecent').addEventListener('change', (e) => {
 $('showSuggest').addEventListener('change', (e) => {
   settings.suggestions = e.target.checked;
   saveSettings();
+});
+// Clear site data: everything proxied sites stored, here and on the C02 server. C02's own
+// settings, history and extensions stay. The first click asks, the second one clears.
+let clearArmed = 0;
+$('clearSiteData').addEventListener('click', async () => {
+  const button = $('clearSiteData');
+  if (!clearArmed) {
+    button.textContent = 'Click again to sign out of sites and erase their data';
+    clearArmed = setTimeout(() => {
+      clearArmed = 0;
+      button.textContent = 'Clear site data';
+    }, 4000);
+    return;
+  }
+  clearTimeout(clearArmed);
+  clearArmed = 0;
+  button.textContent = 'Clearing…';
+  // Pages hold their databases open, so unload them first.
+  for (const tab of tabs) if (tab.frame) tab.frame.src = 'about:blank';
+  await new Promise((r) => setTimeout(r, 300));
+  let ok = true;
+  try {
+    const res = await fetch('/c02/clear', { method: 'POST', cache: 'no-store' });
+    ok = res.ok;
+  } catch {
+    ok = false;
+  }
+  // Sites' storage is kept under "c02:<site>:" keys and database names (C02's own use "c02-").
+  for (const area of [localStorage, sessionStorage]) {
+    for (const key of Object.keys(area)) if (key.startsWith('c02:')) area.removeItem(key);
+  }
+  try {
+    if (indexedDB.databases) for (const db of await indexedDB.databases()) if (db.name && db.name.startsWith('c02:')) indexedDB.deleteDatabase(db.name);
+  } catch {}
+  try {
+    if (window.caches) for (const key of await caches.keys()) await caches.delete(key);
+  } catch {}
+  for (const tab of tabs) if (tab.frame && tab.url) tab.frame.src = C02.encode(tab.url);
+  button.textContent = 'Clear site data';
+  toast(ok ? 'Site data cleared' : 'Cleared here, but the C02 server didn\'t answer');
 });
 $('clearHistory').addEventListener('click', () => {
   visits = [];
@@ -1079,11 +1205,16 @@ function renderExtensions() {
   $('extCount').textContent = extensions.length ? `(${extensions.length})` : '';
   for (const b of $('extTabs').children) b.setAttribute('aria-checked', String(b.dataset.view === extView));
   $('extStore').hidden = extView !== 'store';
+  $('extSearch').hidden = extView !== 'store';
+  $('extSearch').placeholder = `Search ${STORE.length} extensions`;
+  const query = $('extSearch').value.trim().toLowerCase();
+  const shown = STORE.filter((item) => !query || [item.name, item.description, ...(item.tags || [])].join(' ').toLowerCase().includes(query));
   $('extInstalled').hidden = extView !== 'installed';
   $('extOwn').hidden = extView !== 'own';
 
   $('extStore').replaceChildren(
-    ...STORE.map((item) => {
+    ...(shown.length ? [] : [el('p', 'hint', 'No extensions match that.')]),
+    ...shown.map((item) => {
       const installed = extensions.some((e) => e.id === item.id);
       const card = el('div', 'ext-card');
       const head = el('div', 'ext-head');
@@ -1140,6 +1271,7 @@ function renderExtensions() {
   $('extInstalled').replaceChildren(...(installed.length ? installed : [el('p', 'hint', 'No extensions yet. Add one from the Store or bring your own.')]));
 }
 
+$('extSearch').addEventListener('input', () => renderExtensions());
 for (const b of $('extTabs').children) {
   b.addEventListener('click', () => {
     extView = b.dataset.view;

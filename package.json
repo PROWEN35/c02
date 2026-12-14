@@ -8,7 +8,7 @@
   "license": "UNLICENSED",
   "dependencies": {
     "@ghostery/adblocker": "^2.20.3",
-    "c02-engine": "github:PROWEN35/c02-engine#v0.5.0"
+    "c02-engine": "github:PROWEN35/c02-engine#v0.6.0"
   },
   "engines": {
     "node": ">=20"

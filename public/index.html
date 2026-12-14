@@ -168,6 +168,7 @@
   <label class="row"><span>Allow cookies</span><span class="toggle"><input type="checkbox" id="privCookies"><span></span></span></label>
   <label class="row"><span>Cache sites</span><span class="toggle"><input type="checkbox" id="privCache"><span></span></span></label>
   <p class="hint">Sites need cookies to keep you signed in. Turning cookies off signs you out everywhere. Changes reload your tabs.</p>
+  <button type="button" id="clearSiteData" class="btn ghost">Clear site data</button>
   <p class="label">Security</p>
   <label class="row"><span>HTTPS-only</span><span class="toggle"><input type="checkbox" id="secHttps"><span></span></span></label>
   <label class="row"><span>Block camera, mic, location and notifications</span><span class="toggle"><input type="checkbox" id="secPermissions"><span></span></span></label>
@@ -194,6 +195,7 @@
     <button type="button" role="radio" data-view="installed" aria-checked="false">Installed <span id="extCount"></span></button>
     <button type="button" role="radio" data-view="own" aria-checked="false">Your own</button>
   </div>
+  <input id="extSearch" class="ext-search" type="search" placeholder="Search extensions" aria-label="Search extensions" spellcheck="false">
   <div id="extStore" class="ext-list"></div>
   <div id="extInstalled" class="ext-list" hidden></div>
   <form id="extOwn" class="ext-own" autocomplete="off" hidden>
