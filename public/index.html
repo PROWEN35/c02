@@ -12,6 +12,7 @@
 <script src="/boot.js"></script>
 <script src="/c02/rewrite.js"></script>
 <script src="/scenes.js" defer></script>
+<script src="/store.js" defer></script>
 <script src="/app.js" defer></script>
 </head>
 <body>
@@ -58,6 +59,9 @@
       <button type="button" id="shieldBtn" class="shield-btn" title="Shield: ad and tracker blocking" aria-haspopup="dialog" aria-expanded="false">
         <svg viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8.4 7.5 9.5 4.3-1.1 7.5-4.9 7.5-9.5V6z"/><path class="tick" d="m8.8 12.2 2.2 2.2 4.4-4.6"/></svg>
         <span id="shieldCount" class="badge" hidden>0</span>
+      </button>
+      <button class="icon" type="button" id="extBtn" title="Extensions" aria-label="Extensions" aria-haspopup="dialog" aria-expanded="false">
+        <svg viewBox="0 0 24 24"><path d="M19.44 7.85c-.05.32.06.65.29.88l1.57 1.57a2.4 2.4 0 0 1 0 3.4l-1.61 1.62a.98.98 0 0 1-.84.27c-.47-.07-.8-.48-.97-.92a2.5 2.5 0 1 0-3.21 3.21c.44.17.85.5.92.97a.98.98 0 0 1-.27.84l-1.62 1.61a2.4 2.4 0 0 1-3.4 0l-1.57-1.57a1.03 1.03 0 0 0-.88-.29c-.49.07-.84.5-1.02.97a2.5 2.5 0 1 1-3.24-3.24c.47-.18.9-.53.97-1.02a1.03 1.03 0 0 0-.29-.88L2.7 13.7a2.4 2.4 0 0 1 0-3.4L4.23 8.77c.24-.24.58-.35.92-.3.51.07.87.52 1.07 1A2.5 2.5 0 1 0 9.48 6.2c-.48-.2-.93-.56-1-1.07-.05-.34.06-.68.3-.92l1.52-1.52a2.4 2.4 0 0 1 3.4 0l1.57 1.57c.23.23.56.34.88.29.49-.07.84-.5 1.02-.97a2.5 2.5 0 1 1 3.24 3.24c-.47.18-.9.53-.97 1.02z"/></svg>
       </button>
       <button class="icon" type="button" id="settingsBtn" title="Settings" aria-label="Settings" aria-haspopup="dialog" aria-expanded="false">
         <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
@@ -150,6 +154,8 @@
 
 <div id="settingsPanel" class="panel panel-tr" role="dialog" aria-label="Settings" hidden>
   <div class="panel-head"><span>Settings</span></div>
+  <label class="row"><span>Optimized mode</span><span class="toggle"><input type="checkbox" id="optimizedMode"><span></span></span></label>
+  <p class="hint">Uses less memory, CPU and GPU. Tabs you haven't opened for 2 minutes go to sleep and reload when you come back, and at most 4 stay awake. Tabs playing sound, on a call, or with text you typed stay awake. Includes Minimal mode.</p>
   <label class="row"><span>Minimal mode</span><span class="toggle"><input type="checkbox" id="minimalMode"><span></span></span></label>
   <p class="hint">A plain, still background with no effects. Uses less battery.</p>
   <p class="label">Search engine</p>
@@ -179,6 +185,37 @@
     <div><dt><kbd>Alt</kbd> <kbd>R</kbd></dt><dd>Reload</dd></div>
     <div><dt><kbd>/</kbd></dt><dd>Search</dd></div>
   </dl>
+</div>
+
+<div id="extPanel" class="panel panel-tr ext-panel" role="dialog" aria-label="Extensions" hidden>
+  <div class="panel-head"><span>Extensions</span></div>
+  <div id="extTabs" class="segmented" role="radiogroup" aria-label="Extensions view">
+    <button type="button" role="radio" data-view="store" aria-checked="true">Store</button>
+    <button type="button" role="radio" data-view="installed" aria-checked="false">Installed <span id="extCount"></span></button>
+    <button type="button" role="radio" data-view="own" aria-checked="false">Your own</button>
+  </div>
+  <div id="extStore" class="ext-list"></div>
+  <div id="extInstalled" class="ext-list" hidden></div>
+  <form id="extOwn" class="ext-own" autocomplete="off" hidden>
+    <p class="hint">Userscripts (<code>.user.js</code>) and userstyles (CSS) run inside the sites they match. Chrome extensions (<code>.crx</code>) can't run in C02.</p>
+    <label class="field"><span>Name</span><input id="extName" maxlength="100" placeholder="My extension"></label>
+    <label class="field"><span>Runs on</span><textarea id="extMatch" rows="2" spellcheck="false" placeholder="*://*.example.com/*   one per line, * for every site"></textarea></label>
+    <div id="extKind" class="segmented" role="radiogroup" aria-label="Code type">
+      <button type="button" role="radio" data-kind="js" aria-checked="true">JavaScript</button>
+      <button type="button" role="radio" data-kind="css" aria-checked="false">CSS</button>
+    </div>
+    <label class="field"><span>Code</span><textarea id="extCode" rows="8" spellcheck="false" placeholder="Paste a userscript or CSS"></textarea></label>
+    <div class="ext-import">
+      <label class="btn ghost file">Open file<input type="file" id="extFile" accept=".js,.css,text/javascript,text/css" hidden></label>
+      <input id="extUrl" placeholder="or a link to a .user.js or .css file" spellcheck="false">
+      <button type="button" id="extFetch" class="btn ghost">Load</button>
+    </div>
+    <p class="hint warn">Extensions can read and change everything on the sites they run on, including what you type there. Only add code you've read or trust. Loading from a link copies the code once, so read it above first; it never updates by itself.</p>
+    <div class="ext-actions">
+      <button type="button" id="extCancel" class="btn ghost" hidden>Cancel</button>
+      <button type="submit" id="extSave" class="btn">Add extension</button>
+    </div>
+  </form>
 </div>
 
 <div id="permBar" class="permbar" role="alertdialog" aria-labelledby="permText" hidden>

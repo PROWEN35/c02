@@ -75,6 +75,7 @@ const LOCAL_HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`, `[::1]:${
 
 const engine = createEngine({
   shield: new Shield({ cacheDir: path.join(__dirname, '.cache') }),
+  extensionsFile: path.join(__dirname, '.cache', 'extensions.json'),
   hosts: LOOPBACK ? [...LOCAL_HOSTS] : undefined,
 });
 

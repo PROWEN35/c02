@@ -56,7 +56,7 @@ const settingsReady = Promise.all([sendPrivacy(), sendSecurity()]);
 
 // Minimal mode: boot.js already set the class before the first paint.
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const minimalOn = () => (typeof settings.minimal === 'boolean' ? settings.minimal : reducedMotion);
+const minimalOn = () => settings.optimized === true || (typeof settings.minimal === 'boolean' ? settings.minimal : reducedMotion);
 const searchUrl = (q) => ENGINES[settings.engine].url.replace('%s', encodeURIComponent(q));
 
 function toUrl(input) {
@@ -159,7 +159,7 @@ function saveSession() {
 }
 
 function createTab(url, { activate: doActivate = true, lazy = false } = {}) {
-  const tab = { id: ++seq, url: null, pending: null, title: 'New tab', icon: null, loading: false, frame: null, el: null };
+  const tab = { id: ++seq, url: null, pending: null, title: 'New tab', icon: null, loading: false, frame: null, el: null, leftAt: Date.now(), asleep: false };
   tab.el = document.createElement('div');
   tab.el.className = 'tab';
   tab.el.setAttribute('role', 'tab');
@@ -228,6 +228,7 @@ function navigate(tab, input) {
     return;
   }
   if (!tab.frame) tab.frame = makeFrame(tab);
+  tab.asleep = false;
   tab.frame.classList.toggle('active', tab === active);
   tab.url = url;
   checkCallSite(tab, url);
@@ -247,6 +248,7 @@ function navigate(tab, input) {
 }
 
 function activate(tab) {
+  if (active && active !== tab) active.leftAt = Date.now();
   active = tab;
   for (const t of tabs) {
     t.el.setAttribute('aria-selected', String(t === tab));
@@ -282,7 +284,8 @@ function closeTab(tab) {
 
 function renderTab(tab) {
   tab.el.querySelector('.title').textContent = tab.title || 'New tab';
-  tab.el.title = tab.url ? `${tab.title}\n${pretty(tab.url)}` : tab.title;
+  tab.el.title = tab.url ? `${tab.title}\n${pretty(tab.url)}${tab.asleep ? '\nAsleep: opens again when you click it' : ''}` : tab.title;
+  tab.el.classList.toggle('asleep', Boolean(tab.asleep));
   const url = tab.url || tab.pending;
   let key;
   let node;
@@ -304,10 +307,14 @@ function renderTab(tab) {
   }
 }
 
-// Follow what each tab's page does on its own: navigation, title, icon.
+// Follow what each tab's page does on its own: navigation, title, icon. The active tab is
+// checked every 400 ms, the others every 2 s, and none while C02 itself is hidden.
+let pollTick = 0;
 setInterval(() => {
+  if (document.hidden) return;
+  const everyone = ++pollTick % 5 === 0;
   for (const tab of tabs) {
-    if (!tab.frame) continue;
+    if (!tab.frame || (tab !== active && !everyone)) continue;
     let win;
     let doc;
     try {
@@ -344,6 +351,48 @@ setInterval(() => {
     renderTab(tab);
   }
 }, 400);
+
+// ---------------------------------------------------------------- sleeping tabs (Optimized mode)
+
+// A sleeping tab has no page loaded: its frame is removed, freeing the memory and CPU the page
+// used, and the address is kept so the tab loads again when you open it.
+const SLEEP_AFTER = 2 * 60 * 1000;
+const MAX_AWAKE = 4;
+const EDITABLE = 'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="email"], [contenteditable=""], [contenteditable="true"]';
+// True if sleeping would cost you something: sound playing, a call, or text you typed.
+function busy(tab) {
+  try {
+    if (security.permissionSites.includes(new URL(tab.url).hostname)) return true;
+  } catch {}
+  try {
+    const doc = tab.frame.contentDocument;
+    for (const media of doc.querySelectorAll('video, audio')) if (!media.paused && !media.muted && media.volume > 0) return true;
+    for (const field of doc.querySelectorAll(EDITABLE)) {
+      if (field.isContentEditable ? field.textContent.trim() : field.value !== field.defaultValue) return true;
+    }
+  } catch {}
+  return false;
+}
+function sleepTab(tab) {
+  tab.frame.remove();
+  tab.frame = null;
+  tab.pending = tab.url;
+  tab.asleep = true;
+  tab.loading = false;
+  renderTab(tab);
+}
+setInterval(() => {
+  if (settings.optimized !== true) return;
+  const now = Date.now();
+  let awake = tabs.filter((t) => t.frame).length;
+  const candidates = tabs.filter((t) => t.frame && t !== active && t.url).sort((a, b) => a.leftAt - b.leftAt);
+  for (const tab of candidates) {
+    if ((now - tab.leftAt > SLEEP_AFTER || awake > MAX_AWAKE) && !busy(tab)) {
+      sleepTab(tab);
+      awake--;
+    }
+  }
+}, 10000);
 
 // ---------------------------------------------------------------- loading bar
 
@@ -614,6 +663,7 @@ const panels = [
   { panel: $('scenePanel'), button: $('sceneBtn') },
   { panel: $('shieldPanel'), button: $('shieldBtn') },
   { panel: $('settingsPanel'), button: $('settingsBtn') },
+  { panel: $('extPanel'), button: $('extBtn') },
 ];
 function closePanels() {
   for (const p of panels) {
@@ -629,6 +679,7 @@ for (const p of panels) {
       p.panel.hidden = false;
       p.button.setAttribute('aria-expanded', 'true');
       if (p.panel.id === 'shieldPanel') refreshShield();
+      if (p.panel.id === 'extPanel') renderExtensions();
     }
   });
 }
@@ -739,6 +790,8 @@ function renderSettings() {
   $('secRedirects').checked = security.redirects;
   renderPermissionSites();
   $('minimalMode').checked = minimalOn();
+  $('minimalMode').disabled = settings.optimized === true;
+  $('optimizedMode').checked = settings.optimized === true;
 }
 for (const [id, group, key, on, off] of [
   ['privFingerprint', 'privacy', 'fingerprint', 'Fingerprint blocking on', 'Fingerprint blocking off'],
@@ -760,12 +813,30 @@ for (const [id, group, key, on, off] of [
     toast(e.target.checked ? on : off);
   });
 }
+// The look follows Minimal and Optimized mode; the background scene only draws when it shows.
+function applyLook() {
+  document.documentElement.classList.toggle('minimal', minimalOn());
+  document.documentElement.classList.toggle('optimized', settings.optimized === true);
+  updateScene();
+}
+function updateScene() {
+  C02Scenes.setPaused(minimalOn() || document.hidden || document.body.classList.contains('browsing'));
+}
+new MutationObserver(updateScene).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+document.addEventListener('visibilitychange', updateScene);
 $('minimalMode').addEventListener('change', (e) => {
   settings.minimal = e.target.checked;
   saveSettings();
-  document.documentElement.classList.toggle('minimal', settings.minimal);
-  C02Scenes.setPaused(settings.minimal);
+  applyLook();
   toast(settings.minimal ? 'Minimal mode on' : 'Minimal mode off');
+});
+$('optimizedMode').addEventListener('change', (e) => {
+  settings.optimized = e.target.checked;
+  saveSettings();
+  applyLook();
+  renderSettings();
+  if (!settings.optimized) for (const tab of tabs) tab.asleep && renderTab(tab);
+  toast(settings.optimized ? 'Optimized mode on' : 'Optimized mode off');
 });
 $('showRecent').addEventListener('change', (e) => {
   settings.showRecent = e.target.checked;
@@ -935,6 +1006,250 @@ function renderPermissionSites() {
     })
   );
 }
+
+// ---------------------------------------------------------------- extensions
+
+// Extensions live in the engine (saved on the server); the store's code is in /store.js.
+const STORE = window.C02_STORE || [];
+let extensions = [];
+let extView = 'store';
+let extEditing = null; // id of the extension in the form, when editing
+let extKind = 'js';
+let extFromUrl = '';
+
+const storeEntry = (item, enabled = true) => ({
+  id: item.id,
+  name: item.name,
+  description: item.description,
+  version: item.version,
+  source: 'store',
+  match: item.match,
+  runAt: item.runAt,
+  noframes: Boolean(item.noframes),
+  js: item.js || '',
+  css: item.css || '',
+  enabled,
+});
+
+async function saveExtensions(next, { message, reload = true } = {}) {
+  let res;
+  try {
+    res = await fetch('/c02/extensions', { method: 'POST', body: JSON.stringify(next), cache: 'no-store' });
+  } catch {
+    res = null;
+  }
+  if (!res || !res.ok) {
+    toast(res ? (await res.text()) || "Couldn't save extensions" : "Couldn't reach the C02 server");
+    return false;
+  }
+  extensions = await res.json();
+  renderExtensions();
+  // Pages get their extensions when they load, so load open tabs again.
+  if (reload) for (const tab of tabs) if (tab.frame && tab.url) tab.frame.src = C02.encode(tab.url);
+  if (message) toast(message);
+  return true;
+}
+
+// Store extensions follow the store: a new version here replaces the installed one.
+const extensionsReady = fetch('/c02/extensions', { cache: 'no-store' })
+  .then((r) => (r.ok ? r.json() : []))
+  .then(async (list) => {
+    extensions = list;
+    let changed = false;
+    const next = list.map((ext) => {
+      const item = ext.source === 'store' && STORE.find((i) => i.id === ext.id);
+      if (!item || item.version === ext.version) return ext;
+      changed = true;
+      return storeEntry(item, ext.enabled);
+    });
+    if (changed) await saveExtensions(next, { reload: false });
+    renderExtensions();
+  })
+  .catch(() => {});
+
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+const sitesText = (ext) => (!ext.match.length || ext.match.some((m) => m === '*' || m === '<all_urls>' || m === '*://*/*') ? 'All sites' : ext.match.join(', '));
+
+function renderExtensions() {
+  $('extCount').textContent = extensions.length ? `(${extensions.length})` : '';
+  for (const b of $('extTabs').children) b.setAttribute('aria-checked', String(b.dataset.view === extView));
+  $('extStore').hidden = extView !== 'store';
+  $('extInstalled').hidden = extView !== 'installed';
+  $('extOwn').hidden = extView !== 'own';
+
+  $('extStore').replaceChildren(
+    ...STORE.map((item) => {
+      const installed = extensions.some((e) => e.id === item.id);
+      const card = el('div', 'ext-card');
+      const head = el('div', 'ext-head');
+      head.append(el('b', '', item.name));
+      for (const tag of item.tags || []) head.append(el('span', 'ext-tag', tag));
+      const add = el('button', installed ? 'btn ghost sm' : 'btn sm', installed ? 'Remove' : 'Add');
+      add.type = 'button';
+      add.addEventListener('click', () =>
+        installed
+          ? saveExtensions(extensions.filter((e) => e.id !== item.id), { message: `Removed ${item.name}` })
+          : saveExtensions([...extensions, storeEntry(item)], { message: `Added ${item.name}` })
+      );
+      head.append(add);
+      card.append(head, el('p', 'ext-desc', item.description));
+      return card;
+    })
+  );
+
+  const installed = extensions.map((ext) => {
+    const card = el('div', 'ext-card');
+    const head = el('div', 'ext-head');
+    head.append(el('b', '', ext.name));
+    head.append(el('span', 'ext-tag', ext.source === 'store' ? 'Store' : ext.source === 'url' ? 'From a link' : 'Your own'));
+    const toggle = el('label', 'toggle');
+    const box = document.createElement('input');
+    box.type = 'checkbox';
+    box.checked = ext.enabled;
+    box.setAttribute('aria-label', `${ext.name} on`);
+    box.addEventListener('change', () =>
+      saveExtensions(extensions.map((e) => (e.id === ext.id ? { ...e, enabled: box.checked } : e)), {
+        message: `${ext.name} ${box.checked ? 'on' : 'off'}`,
+      })
+    );
+    toggle.append(box, el('span'));
+    head.append(toggle);
+    card.append(head, el('p', 'ext-desc', `Runs on: ${sitesText(ext)}`));
+    const code = document.createElement('details');
+    code.append(el('summary', '', 'Code'), el('pre', 'ext-code', (ext.js || ext.css).slice(0, 20000)));
+    card.append(code);
+    const actions = el('div', 'ext-actions');
+    if (ext.source !== 'store') {
+      const edit = el('button', 'btn ghost sm', 'Edit');
+      edit.type = 'button';
+      edit.addEventListener('click', () => editExtension(ext));
+      actions.append(edit);
+    }
+    const remove = el('button', 'btn ghost sm', 'Remove');
+    remove.type = 'button';
+    remove.addEventListener('click', () => saveExtensions(extensions.filter((e) => e.id !== ext.id), { message: `Removed ${ext.name}` }));
+    actions.append(remove);
+    card.append(actions);
+    return card;
+  });
+  $('extInstalled').replaceChildren(...(installed.length ? installed : [el('p', 'hint', 'No extensions yet. Add one from the Store or bring your own.')]));
+}
+
+for (const b of $('extTabs').children) {
+  b.addEventListener('click', () => {
+    extView = b.dataset.view;
+    renderExtensions();
+  });
+}
+function setKind(kind) {
+  extKind = kind;
+  for (const b of $('extKind').children) b.setAttribute('aria-checked', String(b.dataset.kind === kind));
+}
+for (const b of $('extKind').children) b.addEventListener('click', () => setKind(b.dataset.kind));
+
+// Fills empty fields from a userscript header (// ==UserScript== ... @name, @match, @include).
+function fillFromHeader(code) {
+  const block = /\/\/\s*==UserScript==([\s\S]*?)\/\/\s*==\/UserScript==/.exec(code);
+  if (!block) return;
+  setKind('js');
+  const lines = block[1].split('\n');
+  const values = (key) => lines.map((l) => new RegExp(`^\\s*//\\s*@${key}\\s+(.+?)\\s*$`).exec(l)).filter(Boolean).map((m) => m[1]);
+  if (!$('extName').value) $('extName').value = values('name')[0] || '';
+  if (!$('extMatch').value) $('extMatch').value = [...values('match'), ...values('include')].join('\n');
+}
+function resetForm() {
+  extEditing = null;
+  extFromUrl = '';
+  $('extOwn').reset();
+  setKind('js');
+  $('extSave').textContent = 'Add extension';
+  $('extCancel').hidden = true;
+}
+function editExtension(ext) {
+  resetForm();
+  extEditing = ext.id;
+  extFromUrl = ext.url || '';
+  $('extName').value = ext.name;
+  $('extMatch').value = ext.match.join('\n');
+  setKind(ext.css && !ext.js ? 'css' : 'js');
+  $('extCode').value = ext.js || ext.css;
+  $('extSave').textContent = 'Save changes';
+  $('extCancel').hidden = false;
+  extView = 'own';
+  renderExtensions();
+}
+$('extCancel').addEventListener('click', () => {
+  resetForm();
+  extView = 'installed';
+  renderExtensions();
+});
+$('extCode').addEventListener('input', () => fillFromHeader($('extCode').value));
+$('extFile').addEventListener('change', async () => {
+  const file = $('extFile').files[0];
+  if (!file) return;
+  if (file.size > 512 * 1024) return toast('That file is too big (512 KB at most)');
+  $('extCode').value = await file.text();
+  setKind(/\.css$/i.test(file.name) ? 'css' : 'js');
+  if (!$('extName').value) $('extName').value = file.name.replace(/(\.user)?\.(js|css)$/i, '');
+  fillFromHeader($('extCode').value);
+  extFromUrl = '';
+  $('extFile').value = '';
+});
+// Links load through C02 itself (the shell may only talk to its own server).
+$('extFetch').addEventListener('click', async () => {
+  let url;
+  try {
+    url = new URL($('extUrl').value.trim());
+    if (!/^https?:$/.test(url.protocol)) throw new Error();
+  } catch {
+    return toast('Enter a full http:// or https:// link');
+  }
+  try {
+    const res = await fetch(C02.encode(url.href), { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const code = await res.text();
+    if (code.length > 512 * 1024) return toast('That file is too big (512 KB at most)');
+    $('extCode').value = code;
+    setKind(/\.css($|\?)/i.test(url.pathname) ? 'css' : 'js');
+    if (!$('extName').value) $('extName').value = decodeURIComponent(url.pathname.split('/').pop()).replace(/(\.user)?\.(js|css)$/i, '');
+    fillFromHeader(code);
+    extFromUrl = url.href;
+    toast('Loaded. Read the code before you add it.');
+  } catch (err) {
+    toast(`Couldn't load that link (${err.message || 'error'})`);
+  }
+});
+$('extOwn').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const code = $('extCode').value;
+  if (!code.trim()) return toast('Add some code first');
+  if (code.length > 512 * 1024) return toast('That code is too big (512 KB at most)');
+  const hasHeader = /\/\/\s*==UserScript==/.test(code);
+  let match = $('extMatch').value.split('\n').map((s) => s.trim()).filter(Boolean);
+  if (!match.length && !hasHeader) match = ['*'];
+  const old = extensions.find((x) => x.id === extEditing);
+  const ext = {
+    id: extEditing || `user-${Date.now().toString(36)}`,
+    name: $('extName').value.trim(),
+    source: extFromUrl ? 'url' : 'user',
+    url: extFromUrl,
+    match,
+    js: extKind === 'js' ? code : '',
+    css: extKind === 'css' ? code : '',
+    enabled: old ? old.enabled : true,
+  };
+  const next = old ? extensions.map((x) => (x.id === old.id ? ext : x)) : [...extensions, ext];
+  if (await saveExtensions(next, { message: old ? 'Extension saved' : 'Extension added' })) {
+    resetForm();
+    extView = 'installed';
+    renderExtensions();
+  }
+});
 
 // ---------------------------------------------------------------- backgrounds
 

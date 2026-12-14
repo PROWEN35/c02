@@ -26,6 +26,13 @@ C02 runs on your computer. You open it in your normal browser, and sites load th
   another site on its own.
 - **Minimal mode.** A plain, still background with no effects, for focus and battery life.
   Turns on by itself when your system is set to reduce motion.
+- **Optimized mode.** For slower computers and Chromebooks: tabs you haven't opened for
+  2 minutes go to sleep and reload when you come back, at most 4 stay awake, and C02 itself
+  has no effects or animations. Tabs playing sound, on a call, or with text you typed stay
+  awake. Even without it, the animated background stops while a site is open.
+- **Extensions.** A small store (dark mode for any site, hide YouTube Shorts, stop autoplay,
+  calmer motion, video speed keys and more), or bring your own: paste a userscript, open a
+  `.user.js`/`.css` file, or load one from a link. Chrome extensions (`.crx`) can't run in C02.
 - **Tabs** with favicons, titles, loading spinners and session restore.
 - **Address bar** with live search suggestions and history. Pick DuckDuckGo, Google, Bing or Brave.
 - **9 animated backgrounds** (Aurora, Nebula, Synthwave, Hyperspace, Silk, Lava, Waves,
@@ -93,6 +100,9 @@ bridge and Shield. Build your own proxy on it, and run its tests there.
   through C02. For the same reason, sites can't ask for camera, mic, location or
   notifications, and only C02's own pages can change its settings.
 - HTTPS-only mode opens sites over `https://` and warns before falling back to `http://`.
+- **Extensions can read and change everything on the sites they run on**, including what you
+  type. Only add code you've read or trust. Code loaded from a link is copied once and never
+  updates by itself. Extensions are kept in `.cache/extensions.json`.
 
 ## Known limits
 

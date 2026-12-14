@@ -655,3 +655,47 @@ html.minimal .hero:focus-within { border-color: rgba(255, 255, 255, 0.3); box-sh
 .permbar .i-redirect,
 .permbar[data-kind='redirect'] .i-perm { display: none; }
 .permbar[data-kind='redirect'] .i-redirect { display: block; }
+
+/* ---------- Extensions ---------- */
+.ext-panel { width: min(440px, calc(100vw - 24px)); }
+.ext-panel .segmented { margin-bottom: 10px; }
+.ext-list { display: grid; gap: 8px; }
+.ext-list[hidden], .ext-own[hidden] { display: none; }
+.ext-card { padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--faint); }
+.ext-head { display: flex; align-items: center; gap: 8px; }
+.ext-head b { font-weight: 600; margin-right: auto; }
+.ext-tag { padding: 1px 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); color: var(--muted); font-size: 11px; white-space: nowrap; }
+.ext-desc { margin: 4px 0 0; color: var(--muted); font-size: 12.5px; overflow-wrap: anywhere; }
+.ext-card details { margin-top: 6px; color: var(--muted); font-size: 12px; }
+.ext-card summary { cursor: pointer; }
+.ext-code { max-height: 180px; overflow: auto; margin: 6px 0 0; padding: 8px; border-radius: 8px; background: rgba(0, 0, 0, 0.35); font: 11.5px/1.45 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.ext-actions { display: flex; justify-content: flex-end; gap: 6px; margin-top: 8px; }
+.btn.sm { width: auto; height: 28px; margin: 0; padding: 0 12px; font-size: 12px; flex: none; }
+.ext-own { display: grid; gap: 8px; }
+.ext-own .hint { margin: 0; }
+.ext-own .hint.warn { color: #f5c26b; }
+.field { display: grid; gap: 4px; font-size: 12px; color: var(--muted); }
+.field input, .field textarea, .ext-import input {
+  width: 100%;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(0, 0, 0, 0.3);
+  color: var(--fg);
+  font: 12.5px/1.45 Inter, system-ui, sans-serif;
+  resize: vertical;
+}
+.field textarea { font-family: ui-monospace, Consolas, monospace; }
+.field input:focus, .field textarea:focus, .ext-import input:focus { outline: none; border-color: color-mix(in oklab, var(--accent) 70%, transparent); }
+.ext-import { display: flex; gap: 6px; align-items: center; }
+.ext-import .btn { width: auto; height: 32px; margin: 0; padding: 0 12px; flex: none; display: inline-flex; align-items: center; cursor: pointer; }
+.ext-own > .ext-actions .btn { width: auto; margin: 0; padding: 0 16px; }
+
+/* ---------- Optimized mode ---------- */
+/* Minimal's look, plus no animations or transitions in C02 itself (the loading bar and
+   spinner stay, so you can still see a page loading). */
+html.optimized *:not(#progress):not(.spin),
+html.optimized *::before,
+html.optimized *::after { animation: none !important; transition: none !important; }
+html.optimized .panel, html.optimized .permbar { box-shadow: none; }
+.tab.asleep .fav, .tab.asleep .title { opacity: 0.5; }
