@@ -21,7 +21,9 @@ C02 runs on your computer. You open it in your normal browser, and sites load th
 - **Secure by default.** HTTPS-only, no camera, mic, location or notifications for sites,
   tracking removed from links, and a warning before downloads that can run programs. Each one
   is a switch in Settings → Security. When a site like Google Meet or Discord needs your camera
-  or mic, C02 asks whether to allow it on that site only.
+  or mic, C02 asks whether to allow it on that site only. Notifications, location, screen
+  sharing and clipboard work the same way, and C02 also asks before a site sends you to
+  another site on its own.
 - **Minimal mode.** A plain, still background with no effects, for focus and battery life.
   Turns on by itself when your system is set to reduce motion.
 - **Tabs** with favicons, titles, loading spinners and session restore.

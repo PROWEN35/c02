@@ -44,7 +44,7 @@ for (const key of Object.keys(privacy)) if (!(key in PRIVACY_DEFAULTS) || typeof
 const sendPrivacy = () =>
   fetch('/c02/privacy', { method: 'POST', body: JSON.stringify(privacy), cache: 'no-store' }).catch(() => {});
 // Security switches work the same way.
-const SECURITY_DEFAULTS = { httpsOnly: true, permissions: true, cleanLinks: true, downloads: true, permissionSites: [] };
+const SECURITY_DEFAULTS = { httpsOnly: true, permissions: true, cleanLinks: true, downloads: true, redirects: true, permissionSites: [] };
 const security = { ...SECURITY_DEFAULTS, ...load('c02-security', {}) };
 for (const key of Object.keys(security)) {
   if (!(key in SECURITY_DEFAULTS) || typeof security[key] !== typeof SECURITY_DEFAULTS[key]) delete security[key];
@@ -736,6 +736,7 @@ function renderSettings() {
   $('secPermissions').checked = security.permissions;
   $('secCleanLinks').checked = security.cleanLinks;
   $('secDownloads').checked = security.downloads;
+  $('secRedirects').checked = security.redirects;
   renderPermissionSites();
   $('minimalMode').checked = minimalOn();
 }
@@ -747,6 +748,7 @@ for (const [id, group, key, on, off] of [
   ['secPermissions', 'security', 'permissions', 'Permissions blocked', 'Sites can ask for permissions'],
   ['secCleanLinks', 'security', 'cleanLinks', 'Link tracking removed', 'Link tracking kept'],
   ['secDownloads', 'security', 'downloads', 'Download warnings on', 'Download warnings off'],
+  ['secRedirects', 'security', 'redirects', 'C02 asks before sites redirect you', 'Sites can redirect you'],
 ]) {
   $(id).addEventListener('change', async (e) => {
     const values = group === 'privacy' ? privacy : security;
@@ -787,22 +789,50 @@ $('clearHistory').addEventListener('click', () => {
 // other site gets the same offer when it asks for camera, mic, screen or location.
 const CALL_SITES = /(^|\.)(meet\.google\.com|discord\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|whereby\.com|meet\.jit\.si|webex\.com)$/;
 const permAsked = new Set(); // hosts already asked about this session
-let permTab = null;
-let permFor = '';
 
+// One bar for everything a site asks for. A newer question replaces an older one, and the
+// older one counts as "no".
+let asking = null;
+const bold = (text) => {
+  const b = document.createElement('b');
+  b.textContent = text;
+  return b;
+};
+function askUser({ kind, text, yes, no, onYes, onNo }) {
+  if (asking && asking.onNo) asking.onNo();
+  asking = { onYes, onNo, key: kind };
+  $('permBar').dataset.kind = kind;
+  $('permText').replaceChildren(...text);
+  $('permAllow').textContent = yes;
+  $('permDismiss').textContent = no;
+  $('permBar').hidden = false;
+}
+function answer(yes) {
+  const current = asking;
+  asking = null;
+  $('permBar').hidden = true;
+  if (current) (yes ? current.onYes : current.onNo)?.();
+}
+
+const WANTS = {
+  camera: 'your camera',
+  microphone: 'your microphone',
+  'camera and microphone': 'your camera and microphone',
+  screen: 'to share your screen',
+  location: 'your location',
+  notifications: 'to send you notifications',
+  clipboard: 'to read your clipboard',
+};
 function askPermissions(tab, host, what) {
   if (!security.permissions || !host || security.permissionSites.includes(host) || permAsked.has(host)) return;
   permAsked.add(host);
-  permTab = tab;
-  permFor = host;
-  $('permHost').textContent = host;
-  $('permWhat').textContent = what || 'camera and microphone';
-  $('permBar').hidden = false;
-}
-function hidePermBar() {
-  $('permBar').hidden = true;
-  permTab = null;
-  permFor = '';
+  askUser({
+    kind: 'permission',
+    text: [bold(host), ` wants ${WANTS[what] || 'a permission'}, but C02 blocks it. Turn off blocking for this site?`],
+    yes: 'Allow on this site',
+    no: 'Keep blocked',
+    onYes: () => allowPermissions(tab, host),
+  });
 }
 function checkCallSite(tab, url) {
   try {
@@ -816,21 +846,48 @@ async function setPermissionSites(sites) {
   await sendSecurity();
   renderPermissionSites();
 }
-$('permAllow').addEventListener('click', async () => {
-  const tab = permTab;
-  const host = permFor;
-  hidePermBar();
+async function allowPermissions(tab, host) {
   await setPermissionSites([...new Set([...security.permissionSites, host])]);
   // The page carries its permission settings, so load it again.
   if (tab && tab.frame && tab.url) tab.frame.src = C02.encode(tab.url);
   toast(`Allowed on ${host}. Your browser will ask you next.`);
-});
-$('permDismiss').addEventListener('click', hidePermBar);
+}
+$('permAllow').addEventListener('click', () => answer(true));
+$('permDismiss').addEventListener('click', () => answer(false));
+
+// A page tried to send you to another site without a click. It waits until you answer.
+const redirectsRefused = new Set(); // "from>to" pairs you said no to this session
+function askRedirect(tab, source, from, url, id) {
+  let to;
+  try {
+    to = new URL(url).hostname;
+  } catch {
+    return;
+  }
+  const pair = `${from}>${to}`;
+  if (redirectsRefused.has(pair) || (asking && asking.key === pair)) return;
+  askUser({
+    kind: 'redirect',
+    text: [bold(from), ' wants to send you to ', bold(to), '. Go there?'],
+    yes: `Go to ${to}`,
+    no: 'Stay here',
+    onYes: () => {
+      try {
+        source.postMessage({ c02: 'redirect-go', id }, location.origin);
+      } catch {
+        if (tab.frame) tab.frame.src = C02.encode(url);
+      }
+    },
+    onNo: () => redirectsRefused.add(pair),
+  });
+  asking.key = pair;
+}
 
 // The page runtime posts {c02: 'permission'} when a blocked site asks. The host comes from the
 // window that sent it, never from the message, so a site can only ask for itself.
 addEventListener('message', (e) => {
-  if (e.origin !== location.origin || !e.data || e.data.c02 !== 'permission' || !e.source) return;
+  const type = e.data && e.data.c02;
+  if (e.origin !== location.origin || (type !== 'permission' && type !== 'redirect') || !e.source) return;
   let tab = null;
   let host = '';
   try {
@@ -841,7 +898,9 @@ addEventListener('message', (e) => {
   } catch {
     return;
   }
-  if (tab) askPermissions(tab, host, String(e.data.what || '').slice(0, 40));
+  if (!tab) return;
+  if (type === 'redirect') askRedirect(tab, e.source, host, String(e.data.url || ''), e.data.id);
+  else askPermissions(tab, host, String(e.data.what || '').slice(0, 40));
 });
 
 function renderPermissionSites() {

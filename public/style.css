@@ -652,3 +652,6 @@ html.minimal .hero:focus-within { border-color: rgba(255, 255, 255, 0.3); box-sh
   .permbar { flex-wrap: wrap; width: calc(100vw - 24px); }
   .permbar p { flex-basis: calc(100% - 34px); }
 }
+.permbar .i-redirect,
+.permbar[data-kind='redirect'] .i-perm { display: none; }
+.permbar[data-kind='redirect'] .i-redirect { display: block; }

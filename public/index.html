@@ -167,6 +167,7 @@
   <label class="row"><span>Block camera, mic, location and notifications</span><span class="toggle"><input type="checkbox" id="secPermissions"><span></span></span></label>
   <label class="row"><span>Remove tracking from links</span><span class="toggle"><input type="checkbox" id="secCleanLinks"><span></span></span></label>
   <label class="row"><span>Warn before risky downloads</span><span class="toggle"><input type="checkbox" id="secDownloads"><span></span></span></label>
+  <label class="row"><span>Ask before sites redirect you</span><span class="toggle"><input type="checkbox" id="secRedirects"><span></span></span></label>
   <p class="hint">All sites in C02 share one browser origin, so a permission you give one site would go to every site.</p>
   <div id="permSites" class="perm-sites" hidden></div>
   <p class="label">Shortcuts</p>
@@ -181,8 +182,9 @@
 </div>
 
 <div id="permBar" class="permbar" role="alertdialog" aria-labelledby="permText" hidden>
-  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 13 5.2 3.1a.5.5 0 0 0 .8-.4V8.3a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
-  <p id="permText"><b id="permHost"></b> wants your <span id="permWhat"></span>, but C02 blocks it. Turn off blocking for this site?</p>
+  <svg class="i-perm" viewBox="0 0 24 24" aria-hidden="true"><path d="m16 13 5.2 3.1a.5.5 0 0 0 .8-.4V8.3a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+  <svg class="i-redirect" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 3h6v6"/><path d="M10 14 21 3"/><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/></svg>
+  <p id="permText"></p>
   <button type="button" id="permAllow" class="btn">Allow on this site</button>
   <button type="button" id="permDismiss" class="btn ghost">Keep blocked</button>
 </div>
