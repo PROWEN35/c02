@@ -54,27 +54,21 @@ Then open <http://localhost:8080> in Edge, Chrome or another Chromium browser.
 ```
 browser tab ── C02 shell (tabs, address bar)
                 └─ iframe: /~/https/site.com/page
-                      │  page runtime (public/c02/client.js)
+                      │  page runtime (c02-engine)
                       ▼
-Node server (proxy.js) ── rewrites HTML/CSS/JS (public/c02/rewrite.js)
+Node server (proxy.js) ── rewrites HTML/CSS/JS (c02-engine)
                        ── cookie jar per site, WebSocket bridge, Shield
                        ──► the real site
 ```
 
 | Path | Purpose |
 |---|---|
-| `proxy.js` | Server entry: routes, static files, request guards |
-| `server/proxy.js` | Fetches sites, translates headers/cookies, rewrites responses |
-| `server/adblock.js` | Shield (uBlock Origin lists via the Ghostery adblocker engine) |
-| `server/cookies.js` | Per-site cookie jar with SameSite rules |
-| `server/net.js` | Outbound connections, private-address blocking, DNS cache |
-| `server/websocket.js` | WebSocket bridge |
-| `public/c02/rewrite.js` | URL scheme and HTML/CSS/JS rewriters (shared by server and pages) |
-| `public/c02/client.js` | Runtime injected into every proxied page |
-| `public/c02/sw.js` | Service worker for requests that escape rewriting |
+| `proxy.js` | Server entry: static files, request guards, hands proxy traffic to the engine |
 | `public/app.js`, `index.html`, `style.css`, `scenes.js` | The C02 shell |
 
-Run the tests with `npm test`.
+The proxy itself lives in its own MIT-licensed package, [c02-engine](https://github.com/PROWEN35/c02-engine):
+the HTML/CSS/JS rewriter, the page runtime, the service worker, the cookie jar, the WebSocket
+bridge and Shield. Build your own proxy on it, and run its tests there.
 
 ## Security
 

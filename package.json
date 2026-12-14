@@ -3,13 +3,12 @@
   "version": "1.0.0",
   "description": "Web proxy with its own engine, tabs and uBlock Origin-list ad blocking",
   "scripts": {
-    "start": "node proxy.js",
-    "test": "node --test test/"
+    "start": "node proxy.js"
   },
   "license": "UNLICENSED",
   "dependencies": {
     "@ghostery/adblocker": "^2.20.3",
-    "ws": "^8.23.2"
+    "c02-engine": "github:PROWEN35/c02-engine#v0.1.0"
   },
   "engines": {
     "node": ">=20"
