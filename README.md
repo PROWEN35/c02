@@ -18,6 +18,12 @@ C02 runs on your computer. You open it in your normal browser, and sites load th
   generic browser: common GPU, no installed fonts, standard screen and hardware, and per-site
   noise on canvas, WebGL and audio. Change each one in Settings → Privacy. Turn cookies on to
   stay signed in to sites.
+- **Secure by default.** HTTPS-only, no camera, mic, location or notifications for sites,
+  tracking removed from links, and a warning before downloads that can run programs. Each one
+  is a switch in Settings → Security. When a site like Google Meet or Discord needs your camera
+  or mic, C02 asks whether to allow it on that site only.
+- **Minimal mode.** A plain, still background with no effects, for focus and battery life.
+  Turns on by itself when your system is set to reduce motion.
 - **Tabs** with favicons, titles, loading spinners and session restore.
 - **Address bar** with live search suggestions and history. Pick DuckDuckGo, Google, Bing or Brave.
 - **9 animated backgrounds** (Aurora, Nebula, Synthwave, Hyperspace, Silk, Lava, Waves,
@@ -82,7 +88,9 @@ bridge and Shield. Build your own proxy on it, and run its tests there.
   origins are refused, so other sites can't use C02 or the cookies it holds.
 - Proxied pages can't reach `localhost` or private network addresses.
 - Every proxied site shares one browser origin, so **don't sign in to important accounts**
-  through C02.
+  through C02. For the same reason, sites can't ask for camera, mic, location or
+  notifications, and only C02's own pages can change its settings.
+- HTTPS-only mode opens sites over `https://` and warns before falling back to `http://`.
 
 ## Known limits
 

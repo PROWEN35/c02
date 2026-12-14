@@ -9,6 +9,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/style.css">
+<script src="/boot.js"></script>
 <script src="/c02/rewrite.js"></script>
 <script src="/scenes.js" defer></script>
 <script src="/app.js" defer></script>
@@ -149,6 +150,8 @@
 
 <div id="settingsPanel" class="panel panel-tr" role="dialog" aria-label="Settings" hidden>
   <div class="panel-head"><span>Settings</span></div>
+  <label class="row"><span>Minimal mode</span><span class="toggle"><input type="checkbox" id="minimalMode"><span></span></span></label>
+  <p class="hint">A plain, still background with no effects. Uses less battery.</p>
   <p class="label">Search engine</p>
   <div id="engines" class="segmented" role="radiogroup" aria-label="Search engine"></div>
   <label class="row"><span>Show recent sites on home</span><span class="toggle"><input type="checkbox" id="showRecent"><span></span></span></label>
@@ -159,6 +162,13 @@
   <label class="row"><span>Allow cookies</span><span class="toggle"><input type="checkbox" id="privCookies"><span></span></span></label>
   <label class="row"><span>Cache sites</span><span class="toggle"><input type="checkbox" id="privCache"><span></span></span></label>
   <p class="hint">Sites need cookies to keep you signed in. Turning cookies off signs you out everywhere. Changes reload your tabs.</p>
+  <p class="label">Security</p>
+  <label class="row"><span>HTTPS-only</span><span class="toggle"><input type="checkbox" id="secHttps"><span></span></span></label>
+  <label class="row"><span>Block camera, mic, location and notifications</span><span class="toggle"><input type="checkbox" id="secPermissions"><span></span></span></label>
+  <label class="row"><span>Remove tracking from links</span><span class="toggle"><input type="checkbox" id="secCleanLinks"><span></span></span></label>
+  <label class="row"><span>Warn before risky downloads</span><span class="toggle"><input type="checkbox" id="secDownloads"><span></span></span></label>
+  <p class="hint">All sites in C02 share one browser origin, so a permission you give one site would go to every site.</p>
+  <div id="permSites" class="perm-sites" hidden></div>
   <p class="label">Shortcuts</p>
   <dl class="keys">
     <div><dt><kbd>Alt</kbd> <kbd>T</kbd></dt><dd>New tab</dd></div>
@@ -168,6 +178,13 @@
     <div><dt><kbd>Alt</kbd> <kbd>R</kbd></dt><dd>Reload</dd></div>
     <div><dt><kbd>/</kbd></dt><dd>Search</dd></div>
   </dl>
+</div>
+
+<div id="permBar" class="permbar" role="alertdialog" aria-labelledby="permText" hidden>
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 13 5.2 3.1a.5.5 0 0 0 .8-.4V8.3a.5.5 0 0 0-.8-.4L16 11"/><rect x="2" y="6" width="14" height="12" rx="2"/></svg>
+  <p id="permText"><b id="permHost"></b> wants your <span id="permWhat"></span>, but C02 blocks it. Turn off blocking for this site?</p>
+  <button type="button" id="permAllow" class="btn">Allow on this site</button>
+  <button type="button" id="permDismiss" class="btn ghost">Keep blocked</button>
 </div>
 
 <div id="toast" class="toast" role="status" hidden></div>

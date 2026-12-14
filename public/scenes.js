@@ -269,12 +269,24 @@ window.C02Scenes = (() => {
     next: () => set((index + 1) % SCENES.length),
     prev: () => set((index - 1 + SCENES.length) % SCENES.length),
     setAuto,
+    setPaused,
     onChange: (fn) => listeners.push(fn),
   };
 
   function announce() {
     document.documentElement.style.setProperty('--accent', SCENES[index].accent);
     listeners.forEach((fn) => fn(index));
+  }
+
+  // Minimal mode stops drawing entirely: no frames are scheduled while paused.
+  let paused = document.documentElement.classList.contains('minimal');
+  let rafId = 0;
+  function setPaused(on) {
+    paused = on;
+    if (!paused && !rafId && gl) {
+      last = performance.now();
+      rafId = requestAnimationFrame(frame);
+    }
   }
 
   if (!gl) {
@@ -345,7 +357,11 @@ window.C02Scenes = (() => {
   let last = performance.now();
   let time = Math.random() * 100;
   function frame(now) {
-    requestAnimationFrame(frame);
+    if (paused) {
+      rafId = 0;
+      return;
+    }
+    rafId = requestAnimationFrame(frame);
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     if (document.hidden || document.body.classList.contains('browsing')) return;
@@ -380,7 +396,7 @@ window.C02Scenes = (() => {
     gl.uniform1f(prog.fade, fade);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
-  requestAnimationFrame(frame);
+  if (!paused) rafId = requestAnimationFrame(frame);
 
   queueMicrotask(() => {
     announce();

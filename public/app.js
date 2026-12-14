@@ -43,7 +43,20 @@ const privacy = { ...PRIVACY_DEFAULTS, ...load('c02-privacy', {}) };
 for (const key of Object.keys(privacy)) if (!(key in PRIVACY_DEFAULTS) || typeof privacy[key] !== 'boolean') delete privacy[key];
 const sendPrivacy = () =>
   fetch('/c02/privacy', { method: 'POST', body: JSON.stringify(privacy), cache: 'no-store' }).catch(() => {});
-const privacyReady = sendPrivacy();
+// Security switches work the same way.
+const SECURITY_DEFAULTS = { httpsOnly: true, permissions: true, cleanLinks: true, downloads: true, permissionSites: [] };
+const security = { ...SECURITY_DEFAULTS, ...load('c02-security', {}) };
+for (const key of Object.keys(security)) {
+  if (!(key in SECURITY_DEFAULTS) || typeof security[key] !== typeof SECURITY_DEFAULTS[key]) delete security[key];
+}
+security.permissionSites = Array.isArray(security.permissionSites) ? security.permissionSites.filter((h) => typeof h === 'string') : [];
+const sendSecurity = () =>
+  fetch('/c02/security', { method: 'POST', body: JSON.stringify(security), cache: 'no-store' }).catch(() => {});
+const settingsReady = Promise.all([sendPrivacy(), sendSecurity()]);
+
+// Minimal mode: boot.js already set the class before the first paint.
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const minimalOn = () => (typeof settings.minimal === 'boolean' ? settings.minimal : reducedMotion);
 const searchUrl = (q) => ENGINES[settings.engine].url.replace('%s', encodeURIComponent(q));
 
 function toUrl(input) {
@@ -217,6 +230,7 @@ function navigate(tab, input) {
   if (!tab.frame) tab.frame = makeFrame(tab);
   tab.frame.classList.toggle('active', tab === active);
   tab.url = url;
+  checkCallSite(tab, url);
   tab.pending = null;
   tab.title = hostOf(url);
   tab.icon = null;
@@ -306,6 +320,7 @@ setInterval(() => {
     const url = C02.decodeURL(win.location.href);
     if (url && url !== tab.url) {
       tab.url = url;
+      checkCallSite(tab, url);
       recordVisit(url, doc.title);
       if (tab === active) {
         updateAddress();
@@ -717,21 +732,39 @@ function renderSettings() {
   $('privFingerprint').checked = privacy.fingerprint;
   $('privCookies').checked = privacy.cookies;
   $('privCache').checked = privacy.cache;
+  $('secHttps').checked = security.httpsOnly;
+  $('secPermissions').checked = security.permissions;
+  $('secCleanLinks').checked = security.cleanLinks;
+  $('secDownloads').checked = security.downloads;
+  renderPermissionSites();
+  $('minimalMode').checked = minimalOn();
 }
-for (const [id, key, on, off] of [
-  ['privFingerprint', 'fingerprint', 'Fingerprint blocking on', 'Fingerprint blocking off'],
-  ['privCookies', 'cookies', 'Cookies allowed', 'Cookies blocked and cleared'],
-  ['privCache', 'cache', 'Site caching on', 'Site caching off'],
+for (const [id, group, key, on, off] of [
+  ['privFingerprint', 'privacy', 'fingerprint', 'Fingerprint blocking on', 'Fingerprint blocking off'],
+  ['privCookies', 'privacy', 'cookies', 'Cookies allowed', 'Cookies blocked and cleared'],
+  ['privCache', 'privacy', 'cache', 'Site caching on', 'Site caching off'],
+  ['secHttps', 'security', 'httpsOnly', 'HTTPS-only on', 'HTTPS-only off'],
+  ['secPermissions', 'security', 'permissions', 'Permissions blocked', 'Sites can ask for permissions'],
+  ['secCleanLinks', 'security', 'cleanLinks', 'Link tracking removed', 'Link tracking kept'],
+  ['secDownloads', 'security', 'downloads', 'Download warnings on', 'Download warnings off'],
 ]) {
   $(id).addEventListener('change', async (e) => {
-    privacy[key] = e.target.checked;
-    store('c02-privacy', privacy);
-    await sendPrivacy();
+    const values = group === 'privacy' ? privacy : security;
+    values[key] = e.target.checked;
+    store(`c02-${group}`, values);
+    await (group === 'privacy' ? sendPrivacy() : sendSecurity());
     // Pages carry the settings they loaded with, so reload open tabs.
     for (const tab of tabs) if (tab.frame && tab.url) tab.frame.src = C02.encode(tab.url);
     toast(e.target.checked ? on : off);
   });
 }
+$('minimalMode').addEventListener('change', (e) => {
+  settings.minimal = e.target.checked;
+  saveSettings();
+  document.documentElement.classList.toggle('minimal', settings.minimal);
+  C02Scenes.setPaused(settings.minimal);
+  toast(settings.minimal ? 'Minimal mode on' : 'Minimal mode off');
+});
 $('showRecent').addEventListener('change', (e) => {
   settings.showRecent = e.target.checked;
   saveSettings();
@@ -747,6 +780,102 @@ $('clearHistory').addEventListener('click', () => {
   renderRecent();
   toast('History cleared');
 });
+
+// ---------------------------------------------------------------- camera and mic per site
+
+// Sites that need camera and mic. C02 offers to allow them as soon as you open one; any
+// other site gets the same offer when it asks for camera, mic, screen or location.
+const CALL_SITES = /(^|\.)(meet\.google\.com|discord\.com|zoom\.us|teams\.microsoft\.com|teams\.live\.com|whereby\.com|meet\.jit\.si|webex\.com)$/;
+const permAsked = new Set(); // hosts already asked about this session
+let permTab = null;
+let permFor = '';
+
+function askPermissions(tab, host, what) {
+  if (!security.permissions || !host || security.permissionSites.includes(host) || permAsked.has(host)) return;
+  permAsked.add(host);
+  permTab = tab;
+  permFor = host;
+  $('permHost').textContent = host;
+  $('permWhat').textContent = what || 'camera and microphone';
+  $('permBar').hidden = false;
+}
+function hidePermBar() {
+  $('permBar').hidden = true;
+  permTab = null;
+  permFor = '';
+}
+function checkCallSite(tab, url) {
+  try {
+    const host = new URL(url).hostname;
+    if (CALL_SITES.test(host)) askPermissions(tab, host, 'camera and microphone');
+  } catch {}
+}
+async function setPermissionSites(sites) {
+  security.permissionSites = sites;
+  store('c02-security', security);
+  await sendSecurity();
+  renderPermissionSites();
+}
+$('permAllow').addEventListener('click', async () => {
+  const tab = permTab;
+  const host = permFor;
+  hidePermBar();
+  await setPermissionSites([...new Set([...security.permissionSites, host])]);
+  // The page carries its permission settings, so load it again.
+  if (tab && tab.frame && tab.url) tab.frame.src = C02.encode(tab.url);
+  toast(`Allowed on ${host}. Your browser will ask you next.`);
+});
+$('permDismiss').addEventListener('click', hidePermBar);
+
+// The page runtime posts {c02: 'permission'} when a blocked site asks. The host comes from the
+// window that sent it, never from the message, so a site can only ask for itself.
+addEventListener('message', (e) => {
+  if (e.origin !== location.origin || !e.data || e.data.c02 !== 'permission' || !e.source) return;
+  let tab = null;
+  let host = '';
+  try {
+    for (let w = e.source, i = 0; w && w !== window && i < 20; w = w.parent, i++) {
+      tab = tabs.find((t) => t.frame && t.frame.contentWindow === w) || tab;
+    }
+    host = new URL(C02.decodeURL(e.source.location.href)).hostname;
+  } catch {
+    return;
+  }
+  if (tab) askPermissions(tab, host, String(e.data.what || '').slice(0, 40));
+});
+
+function renderPermissionSites() {
+  const box = $('permSites');
+  box.hidden = !security.permissionSites.length;
+  const title = document.createElement('p');
+  title.className = 'hint';
+  title.textContent = 'Allowed to use camera, mic and location:';
+  box.replaceChildren(
+    title,
+    ...security.permissionSites.map((host) => {
+      const row = document.createElement('div');
+      row.className = 'row';
+      const name = document.createElement('span');
+      name.textContent = host;
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.className = 'btn ghost sm';
+      remove.textContent = 'Remove';
+      remove.addEventListener('click', async () => {
+        permAsked.delete(host);
+        await setPermissionSites(security.permissionSites.filter((h) => h !== host));
+        for (const tab of tabs) {
+          try {
+            if (tab.frame && tab.url && new URL(tab.url).hostname === host) tab.frame.src = C02.encode(tab.url);
+          } catch {}
+        }
+        toast(`Camera and mic blocked on ${host}`);
+      });
+      row.append(name, remove);
+      return row;
+    })
+  );
+}
 
 // ---------------------------------------------------------------- backgrounds
 
@@ -870,8 +999,8 @@ const session = (() => {
     return null;
   }
 })();
-// Tabs open once the engine has your privacy settings.
-privacyReady.then(() => {
+// Tabs open once the engine has your privacy and security settings.
+settingsReady.then(() => {
   if (session && Array.isArray(session.tabs) && session.tabs.length) {
     session.tabs.forEach((url) => createTab(url, { activate: false, lazy: true }));
     activate(tabs[session.active] || tabs[0]);
